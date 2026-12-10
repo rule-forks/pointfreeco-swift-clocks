@@ -1,76 +1,57 @@
-#if (canImport(RegexBuilder) || !os(macOS) && !targetEnvironment(macCatalyst))
-  /// A type-erased clock.
-  ///
-  /// This type provides a concrete alternative to `any Clock<Duration>` and makes it possible to
-  /// pass clock existentials to APIs that would otherwise prohibit it.
-  ///
-  /// For example, the [Async Algorithms](https://github.com/apple/swift-async-algorithms) package
-  /// provides a number of APIs that take clocks, but due to limitations in Swift, they cannot take
-  /// a clock existential of the form `any Clock`:
-  ///
-  /// ```swift
-  /// class Model: ObservableObject {
-  ///   let clock: any Clock<Duration>
-  ///   init(clock: some Clock<Duration>) {
-  ///     self.clock = clock
-  ///   }
-  ///
-  ///   func task() async {
-  ///     // 🛑 Type 'any Clock<Duration>' cannot conform to 'Clock'
-  ///     for await _ in stream.debounce(for: .seconds(1), clock: self.clock) {
-  ///       // ...
-  ///     }
-  ///   }
-  /// }
-  /// ```
-  ///
-  /// By using a concrete `AnyClock`, instead, we can work around this limitation:
-  ///
-  /// ```swift
-  /// // ✅
-  /// for await _ in stream.debounce(for: .seconds(1), clock: AnyClock(self.clock)) {
-  ///   // ...
-  /// }
-  /// ```
-  @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
-  public final class AnyClock<Duration: DurationProtocol & Hashable>: Clock {
+import Clock_Concurrency
+
+/// A type-erased clock: rule.codes' `Clock.Any`, read as offsets from the instant the clock was erased at.
+///
+/// The documentation of Point-Free's `AnyClock` holds for it.
+public final class AnyClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
     public struct Instant: InstantProtocol {
-      fileprivate let offset: Duration
+        fileprivate let offset: Duration
 
-      public func advanced(by duration: Duration) -> Self {
-        .init(offset: self.offset + duration)
-      }
+        public func advanced(by duration: Duration) -> Self {
+            .init(offset: self.offset + duration)
+        }
 
-      public func duration(to other: Self) -> Duration {
-        other.offset - self.offset
-      }
+        public func duration(to other: Self) -> Duration {
+            other.offset - self.offset
+        }
 
-      public static func < (lhs: Self, rhs: Self) -> Bool {
-        lhs.offset < rhs.offset
-      }
+        public static func < (lhs: Self, rhs: Self) -> Bool {
+            lhs.offset < rhs.offset
+        }
     }
 
-    private let _minimumResolution: @Sendable () -> Duration
-    private let _now: @Sendable () -> Instant
-    private let _sleep: @Sendable (Instant, Duration?) async throws -> Void
+    private let base: Clock::Clock.`Any`<Duration>
+    private let start: Clock::Clock.`Any`<Duration>.Instant
 
-    public init<C: Clock>(_ clock: C) where C.Instant.Duration == Duration {
-      let start = clock.now
-      self._now = { Instant(offset: start.duration(to: clock.now)) }
-      self._minimumResolution = { clock.minimumResolution }
-      self._sleep = { try await clock.sleep(until: start.advanced(by: $0.offset), tolerance: $1) }
+    public init<C: _Concurrency::Clock>(_ clock: C) where C.Instant.Duration == Duration {
+        let base = Clock::Clock.`Any`(Sending(base: clock))
+        self.base = base
+        self.start = base.now
     }
 
     public var minimumResolution: Duration {
-      self._minimumResolution()
+        base.minimumResolution
     }
 
     public var now: Instant {
-      self._now()
+        Instant(offset: start.duration(to: base.now))
     }
 
     public func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
-      try await self._sleep(deadline, tolerance)
+        try await base.sleep(until: start.advanced(by: deadline.offset), tolerance: tolerance)
     }
-  }
-#endif
+}
+
+/// Any clock as a `Clock.Nonsending` of rule.codes, which `Clock.Any` wraps: Point-Free's `AnyClock` takes every
+/// clock, also one whose sleep leaves the caller's actor.
+private struct Sending<Base: _Concurrency::Clock>: Clock::Clock.Nonsending {
+    let base: Base
+
+    var now: Base.Instant { base.now }
+
+    var minimumResolution: Base.Instant.Duration { base.minimumResolution }
+
+    func sleep(until deadline: Base.Instant, tolerance: Base.Instant.Duration?) async throws {
+        try await base.sleep(until: deadline, tolerance: tolerance)
+    }
+}
