@@ -205,9 +205,12 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
                 }
                 group.addTask {
                     await Task.megaYield()
-                    while let deadline = self.state.withLock({ $0.pending.values.map(\.deadline).min() }) {
-                        try Task.checkCancellation()
-                        await self.advance(by: self.now.duration(to: deadline))
+                    while true {
+                        while let deadline = self.state.withLock({ $0.pending.values.map(\.deadline).min() }) {
+                            try Task.checkCancellation()
+                            await self.advance(by: self.now.duration(to: deadline))
+                        }
+                        guard await self.settles() else { break }
                     }
                 }
                 try await group.next()
@@ -251,6 +254,27 @@ extension TestClock {
         var minimumResolution: Duration = .zero
         var next: UInt64 = 0
         var pending: [UInt64: (deadline: Instant, task: Task<Void, any Swift.Error>)] = [:]
+    }
+}
+
+extension TestClock {
+    /// Gives work that a sleep woke a few more turns to reach its next sleep, and answers whether a sleep is
+    /// pending then.
+    ///
+    /// Work on the main actor needs the main thread for that, which a busy machine gives late, long after the
+    /// yields of `megaYield` are through. So each turn also waits until the main actor has run once, or else, where
+    /// the main thread is held, for a number of yields.
+    private func settles() async -> Bool {
+        for _ in 0..<3 {
+            let turned = Mutex(false)
+            Task { @MainActor in turned.withLock { $0 = true } }
+            for _ in 0..<25 where !turned.withLock({ $0 }) {
+                await Task.megaYield()
+            }
+            await Task.megaYield()
+            if state.withLock({ !$0.pending.isEmpty }) { return true }
+        }
+        return false
     }
 }
 
