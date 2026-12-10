@@ -2,19 +2,14 @@ public import Clock_Concurrency
 import ConcurrencyExtras
 import IssueReporting
 import Synchronization
-import Tagged
-import Time
 
-/// A clock whose time a test moves: rule.codes' `Clock.Test`, read as offsets.
+/// A clock whose time a test moves.
 ///
-/// The documentation of Point-Free's `TestClock` holds for it, but for two things. A sleep until exactly `now`
-/// returns at once, as every sleep of `Clock.Test` whose deadline is not after `now`. And only a clock of
-/// `Swift.Duration` can be made.
-///
-/// `Clock.Test` resumes a sleeper on the actor it slept from and takes no sleep from outside an actor. Point-Free's
-/// clock sleeps from anywhere, so each sleep here waits on an actor of the clock's own, in a task of its own, and
-/// the clock yields around every step as Point-Free's does, for the work that a sleep wakes.
-public final class TestClock<Duration: DurationProtocol & Hashable>: Sendable {
+/// The documentation of Point-Free's `TestClock` holds for it. The sleeps wait in a `Clock.Test.Suspensions` of
+/// rule.codes' clock, which keeps their order and wakes them. That takes no sleep from outside an actor, and
+/// Point-Free's clock sleeps from anywhere, so each sleep here waits on an actor of the clock's own, in a task of
+/// its own. `now`, the yields around every step and the time limit of `run` are Point-Free's, and are kept here.
+public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
     public struct Instant: InstantProtocol {
         fileprivate let offset: Duration
 
@@ -35,45 +30,45 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: Sendable {
         }
     }
 
-    private let base: Clock::Clock.Test
+    private let suspensions: Clock::Clock.Test.Suspensions<Instant>
     private let sleeper = Sleeper()
-    private let sleeps = Mutex(Sleeps())
+    private let state: Mutex<State>
 
-    public init(now: Instant) where Duration == Swift.Duration {
-        self.base = Clock::Clock.Test(now: Self.origin.advanced(by: now.offset))
+    public var minimumResolution: Duration {
+        get { state.withLock { $0.minimumResolution } }
+        set { state.withLock { $0.minimumResolution = newValue } }
     }
-}
 
-/// The error ``TestClock/checkSuspension()`` throws while a sleep is pending.
-public typealias SuspensionError = Clock::Clock.Test.Suspension.Error
+    public var now: Instant {
+        state.withLock { $0.now }
+    }
 
-extension TestClock {
-    /// The actor every sleep of the clock waits on, since `Clock.Test` takes no sleep from outside an actor.
-    private actor Sleeper {
-        func sleep(
-            on clock: Clock::Clock.Test,
-            until deadline: Clock::Clock.Test.Instant,
-            tolerance: Swift.Duration?
-        ) async throws {
-            try await clock.sleep(until: deadline, tolerance: tolerance)
+    public init(now: Instant = .init()) {
+        self.suspensions = Clock::Clock.Test.Suspensions(now: now)
+        self.state = Mutex(State(now: now))
+    }
+
+    public func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
+        try Task.checkCancellation()
+        let sleep = state.withLock { [suspensions, sleeper] state -> (id: UInt64, task: Task<Void, any Swift.Error>)? in
+            guard deadline >= state.now else { return nil }
+            let id = state.next
+            state.next &+= 1
+            let task = Task {
+                try await sleeper.wait(in: suspensions, until: deadline)
+            }
+            state.pending[id] = (deadline: deadline, task: task)
+            return (id, task)
         }
-    }
-
-    /// The sleeps that have not returned: the deadline of each, for the next step of an advance, and its task, which
-    /// the time limit of `run` cancels.
-    private struct Sleeps {
-        var next: UInt64 = 0
-        var pending: [UInt64: (deadline: Instant, task: Task<Void, any Swift.Error>)] = [:]
-    }
-}
-
-extension TestClock where Duration == Swift.Duration {
-    private static var origin: Clock::Clock.Test.Instant {
-        .init(Time.Instant(secondsSinceUnixEpoch: 0))
-    }
-
-    public convenience init() {
-        self.init(now: .init())
+        guard let sleep else { return }
+        defer { state.withLock { $0.pending[sleep.id] = nil } }
+        try await withTaskCancellationHandler {
+            try await sleep.task.value
+        } onCancel: {
+            sleep.task.cancel()
+            state.withLock { $0.pending[sleep.id] = nil }
+        }
+        try Task.checkCancellation()
     }
 
     /// Throws an error if there are active sleeps on the clock.
@@ -102,11 +97,10 @@ extension TestClock where Duration == Swift.Duration {
     /// ```
     public func checkSuspension() async throws {
         await Task.megaYield()
-        try base.checkSuspension()
-        // A sleep listed here that `Clock.Test` does not hold is on its way in or out: yield until it is either.
-        while !sleeps.withLock({ $0.pending.isEmpty }) {
+        // A sleep listed here that the suspensions do not hold is on its way in or out: yield until it is either.
+        while !state.withLock({ $0.pending.isEmpty }) {
+            try suspensions.checkSuspension()
             await Task.yield()
-            try base.checkSuspension()
         }
     }
 
@@ -121,20 +115,30 @@ extension TestClock where Duration == Swift.Duration {
     ///
     /// See the documentation for ``TestClock`` to see how to use this method.
     public func advance(to deadline: Instant) async {
-        while true {
+        while self.now <= deadline {
             await Task.megaYield()
-            guard deadline >= self.now else { break }
-            guard
-                let next = sleeps.withLock({ $0.pending.values.map(\.deadline).min() }),
-                next <= deadline
-            else {
-                await base.advance(to: Self.origin.advanced(by: deadline.offset))
-                break
+            // One step, as Point-Free's: to the earliest sleep that is due, or else to the deadline.
+            let next: Instant? = state.withLock { state in
+                guard
+                    let next = state.pending.values.map(\.deadline).min(),
+                    deadline >= next
+                else {
+                    state.now = deadline
+                    return nil
+                }
+                state.now = next
+                return next
             }
-            // A sleep that was woken and has not returned yet is still listed, at or before `now`: nothing to do
-            // for it but to yield.
-            if next >= self.now {
-                await base.advance(to: Self.origin.advanced(by: next.offset))
+            guard let next else {
+                await Task.megaYield()
+                return
+            }
+            // Each sleep here passes through a task and an actor on its way in and out, which Point-Free's does
+            // not. So the step ends only when every sleep it is due for has returned to its caller.
+            await suspensions.advance(to: next)
+            while state.withLock({ $0.pending.values.contains { $0.deadline <= next } }) {
+                await Task.yield()
+                await suspensions.advance(to: next)
             }
         }
         await Task.megaYield()
@@ -190,9 +194,9 @@ extension TestClock where Duration == Swift.Duration {
             try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask {
                     try await Task.sleep(until: .now.advanced(by: duration), clock: .continuous)
-                    let tasks = self.sleeps.withLock { sleeps in
-                        defer { sleeps.pending.removeAll() }
-                        return sleeps.pending.values.map(\.task)
+                    let tasks = self.state.withLock { state in
+                        defer { state.pending.removeAll() }
+                        return state.pending.values.map(\.task)
                     }
                     for task in tasks {
                         task.cancel()
@@ -201,9 +205,9 @@ extension TestClock where Duration == Swift.Duration {
                 }
                 group.addTask {
                     await Task.megaYield()
-                    while let deadline = self.sleeps.withLock({ $0.pending.values.map(\.deadline).min() }) {
+                    while let deadline = self.state.withLock({ $0.pending.values.map(\.deadline).min() }) {
                         try Task.checkCancellation()
-                        await self.advance(to: deadline)
+                        await self.advance(by: self.now.duration(to: deadline))
                     }
                 }
                 try await group.next()
@@ -229,35 +233,30 @@ extension TestClock where Duration == Swift.Duration {
     }
 }
 
-extension TestClock: _Concurrency::Clock where Duration == Swift.Duration {
-    public var now: Instant {
-        Instant(offset: Self.origin.duration(to: base.now))
+/// The error ``TestClock/checkSuspension()`` throws while a sleep is pending.
+public typealias SuspensionError = Clock::Clock.Test.Suspension.Error
+
+extension TestClock {
+    /// The actor every sleep of the clock waits on, since the suspensions take no sleep from outside an actor.
+    private actor Sleeper {
+        func wait(in suspensions: Clock::Clock.Test.Suspensions<Instant>, until deadline: Instant) async throws {
+            try await suspensions.wait(until: deadline)
+        }
     }
 
-    public var minimumResolution: Duration {
-        get { base.minimumResolution }
-        set { base.minimumResolution = newValue }
+    /// The time Point-Free's clock shows, and the sleeps that have not returned: the deadline of each, for the next
+    /// step of an advance, and its task, which the time limit of `run` cancels.
+    private struct State {
+        var now: Instant
+        var minimumResolution: Duration = .zero
+        var next: UInt64 = 0
+        var pending: [UInt64: (deadline: Instant, task: Task<Void, any Swift.Error>)] = [:]
     }
+}
 
-    public func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
-        try Task.checkCancellation()
-        let target = Self.origin.advanced(by: deadline.offset)
-        let (id, task) = sleeps.withLock { [base, sleeper] sleeps in
-            let id = sleeps.next
-            sleeps.next &+= 1
-            let task = Task {
-                try await sleeper.sleep(on: base, until: target, tolerance: tolerance)
-            }
-            sleeps.pending[id] = (deadline: deadline, task: task)
-            return (id, task)
-        }
-        defer { sleeps.withLock { $0.pending[id] = nil } }
-        try await withTaskCancellationHandler {
-            try await task.value
-        } onCancel: {
-            task.cancel()
-            sleeps.withLock { $0.pending[id] = nil }
-        }
+extension TestClock where Duration == Swift.Duration {
+    public convenience init() {
+        self.init(now: .init())
     }
 }
 

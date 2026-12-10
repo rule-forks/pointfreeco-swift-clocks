@@ -16,8 +16,6 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
-        .package(url: "https://github.com/rule-codes/tagged", branch: "main"),
-        .package(url: "https://github.com/rule-codes/time", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-concurrency-extras", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-issue-reporting", branch: "main"),
     ],
@@ -26,8 +24,6 @@ let package = Package(
             name: "Clocks",
             dependencies: [
                 .product(name: "Clock Concurrency", package: "clock"),
-                .product(name: "Tagged", package: "tagged"),
-                .product(name: "Time", package: "time"),
                 .product(name: "ConcurrencyExtras", package: "pointfreeco-swift-concurrency-extras"),
                 .product(name: "IssueReporting", package: "pointfreeco-swift-issue-reporting"),
             ]
@@ -37,6 +33,13 @@ let package = Package(
             dependencies: [
                 .target(name: "Clocks")
             ]
+        ),
+        .testTarget(
+            name: "Clocks Fork Tests",
+            dependencies: [
+                .target(name: "Clocks")
+            ],
+            path: "Fork Tests"
         ),
     ],
     swiftLanguageModes: [.v6]
