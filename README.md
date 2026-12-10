@@ -8,7 +8,7 @@ Code that is written against Point-Free's library builds against this one by cha
 |---|---|
 | `TestClock<Duration>`, `.test` | a wrapper that holds a `Clock.Test.Suspensions` of rule.codes' clock: the waiting and waking of `Clock.Test`, for any instant, so for every duration. It keeps the sleeps and their order, wakes each on its actor and withdraws a cancelled one. The wrapper holds what is Point-Free's choice: `now`, as Point-Free's API shows it; a sleep from anywhere, for which it gives each sleep an actor and a task; the yields around every step; a sleep until exactly `now`, which waits for the next advance |
 | `TestClock.run(timeout:)` | the wrapper: it advances sleep by sleep, and at the time limit it cancels the sleeps and reports Point-Free's issue. rule.codes' `Clock.Test.run()` has no time limit |
-| `SuspensionError` | `Clock.Test.Suspension.Error`, by a type alias |
+| `SuspensionError` | Point-Free's type: its name is what a failing test prints. rule.codes' `Clock.Test.Suspension.Error` prints as `Error` |
 | `ImmediateClock<Duration>`, `.immediate` | Point-Free's code: it is generic over the duration and moves to every deadline, also an earlier one. rule.codes' `Clock.Immediate` counts in `Swift.Duration` and never moves backwards, by its own law |
 | `AnyClock<Duration>` | a wrapper that holds a `Clock.Any`. It reads the instant as an offset from the moment of erasure, and it takes a clock that is not a `Clock.Nonsending` through an adapter |
 | `UnimplementedClock<Duration>`, `.unimplemented()` | Point-Free's code, over `AnyClock` and `ImmediateClock`: it reports an issue and goes on. rule.codes' `Clock.Unimplemented` stops the program instead, by its own law |

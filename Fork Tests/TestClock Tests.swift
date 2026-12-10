@@ -66,6 +66,11 @@ struct `TestClock Tests` {
             }
         }
         #expect(!finished.withLock { $0 })
+        do {
+            try await clock.checkSuspension()
+        } catch {
+            #expect("\(error)" == "SuspensionError()")
+        }
 
         await clock.advance()
         try await task.value

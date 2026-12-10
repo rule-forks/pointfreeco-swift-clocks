@@ -1,4 +1,4 @@
-public import Clock_Concurrency
+import Clock_Concurrency
 import ConcurrencyExtras
 import IssueReporting
 import Synchronization
@@ -99,7 +99,7 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
         await Task.megaYield()
         // A sleep listed here that the suspensions do not hold is on its way in or out: yield until it is either.
         while !state.withLock({ $0.pending.isEmpty }) {
-            try suspensions.checkSuspension()
+            guard suspensions.isEmpty else { throw SuspensionError() }
             await Task.yield()
         }
     }
@@ -236,8 +236,11 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
     }
 }
 
-/// The error ``TestClock/checkSuspension()`` throws while a sleep is pending.
-public typealias SuspensionError = Clock::Clock.Test.Suspension.Error
+/// An error that indicates there are actively suspending sleeps scheduled on the clock.
+///
+/// This error is thrown automatically by ``TestClock/checkSuspension()`` if there are actively
+/// suspending sleeps scheduled on the clock.
+public struct SuspensionError: Error {}
 
 extension TestClock {
     /// The actor every sleep of the clock waits on, since the suspensions take no sleep from outside an actor.
