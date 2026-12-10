@@ -1,14 +1,10 @@
-import Clock_Concurrency
 import ConcurrencyExtras
-import Tagged
-import Time
+import Synchronization
 
-/// A clock that does not suspend when sleeping: rule.codes' `Clock.Immediate`, read as offsets.
+/// A clock that does not suspend when sleeping.
 ///
-/// The documentation of Point-Free's `ImmediateClock` holds for it, but for two things. The clock never moves
-/// backwards: a sleep until an earlier instant leaves `now` where it is. And only a clock of `Swift.Duration` can
-/// be made.
-public final class ImmediateClock<Duration>: Sendable
+/// The documentation of Point-Free's `ImmediateClock` holds for it.
+public final class ImmediateClock<Duration>: _Concurrency::Clock
 where
     Duration: DurationProtocol,
     Duration: Hashable
@@ -33,35 +29,30 @@ where
         }
     }
 
-    private let base: Clock::Clock.Immediate
+    private let instant: Mutex<Instant>
 
-    public init(now: Instant) where Duration == Swift.Duration {
-        self.base = Clock::Clock.Immediate(now: Self.origin.advanced(by: now.offset))
+    public var now: Instant {
+        instant.withLock { $0 }
+    }
+
+    public var minimumResolution: Duration {
+        .zero
+    }
+
+    public init(now: Instant = .init()) {
+        self.instant = Mutex(now)
+    }
+
+    public func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+        try Task.checkCancellation()
+        instant.withLock { $0 = deadline }
+        await Task.megaYield()
     }
 }
 
 extension ImmediateClock where Duration == Swift.Duration {
-    private static var origin: Clock::Clock.Immediate.Instant {
-        .init(Time.Instant(secondsSinceUnixEpoch: 0))
-    }
-
     public convenience init() {
         self.init(now: .init())
-    }
-}
-
-extension ImmediateClock: _Concurrency::Clock where Duration == Swift.Duration {
-    public var now: Instant {
-        Instant(offset: Self.origin.duration(to: base.now))
-    }
-
-    public var minimumResolution: Duration {
-        base.minimumResolution
-    }
-
-    public func sleep(until deadline: Instant, tolerance: Duration?) async throws {
-        try await base.sleep(until: Self.origin.advanced(by: deadline.offset), tolerance: tolerance)
-        await Task.megaYield()
     }
 }
 

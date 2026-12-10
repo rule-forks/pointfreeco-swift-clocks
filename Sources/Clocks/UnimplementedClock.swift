@@ -112,7 +112,7 @@
             filePath: StaticString = #filePath,
             line: UInt = #line,
             column: UInt = #column
-        ) where Duration == Swift.Duration {
+        ) {
             self.init(
                 ImmediateClock(now: now),
                 name: name,
