@@ -1,7 +1,7 @@
 import Clock_Concurrency
 
 public final class AnyClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
-    @frozen public struct Instant: InstantProtocol {
+    public struct Instant: InstantProtocol {
         fileprivate let offset: Duration
 
         public func advanced(by duration: Duration) -> Self {

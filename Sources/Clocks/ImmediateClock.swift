@@ -6,7 +6,7 @@ where
     Duration: DurationProtocol,
     Duration: Hashable
 {
-    @frozen public struct Instant: InstantProtocol {
+    public struct Instant: InstantProtocol {
         fileprivate let offset: Duration
 
         public init(offset: Duration = .zero) {

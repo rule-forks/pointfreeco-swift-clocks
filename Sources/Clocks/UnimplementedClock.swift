@@ -4,8 +4,8 @@
     import IssueReporting
 
     @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
-    @frozen public struct UnimplementedClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
-        @frozen public struct Instant: InstantProtocol {
+    public struct UnimplementedClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
+        public struct Instant: InstantProtocol {
             fileprivate let instant: AnyClock<Duration>.Instant
 
             public func advanced(by duration: Duration) -> Self {

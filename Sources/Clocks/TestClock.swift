@@ -4,8 +4,8 @@ import IssueReporting
 import Synchronization
 
 public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
-    @frozen public struct Instant: InstantProtocol {
-        @usableFromInline let offset: Duration
+    public struct Instant: InstantProtocol {
+        fileprivate let offset: Duration
 
         public init(offset: Duration = .zero) {
             self.offset = offset

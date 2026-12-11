@@ -1,10 +1,10 @@
 #if (canImport(RegexBuilder) || !os(macOS) && !targetEnvironment(macCatalyst))
 
     @available(macOS 13.0, iOS 16.0, watchOS 9.0, tvOS 16.0, *)
-    @frozen public struct _AsyncTimerSequence<C: _Concurrency::Clock>: AsyncSequence {
+    public struct _AsyncTimerSequence<C: _Concurrency::Clock>: AsyncSequence {
         public typealias Element = C.Instant
 
-        @frozen public struct Iterator: AsyncIteratorProtocol {
+        public struct Iterator: AsyncIteratorProtocol {
             var clock: C?
             let interval: C.Instant.Duration
             let tolerance: C.Instant.Duration?

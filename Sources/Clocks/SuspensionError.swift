@@ -1,1 +1,1 @@
-@frozen public struct SuspensionError: Swift.Error {}
+public struct SuspensionError: Swift.Error {}
