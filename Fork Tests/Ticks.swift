@@ -5,6 +5,9 @@ struct Ticks: DurationProtocol, Hashable {
     init(_ count: Int) {
         self.count = count
     }
+}
+
+extension Ticks {
 
     static var zero: Ticks { Ticks(0) }
 

@@ -16,11 +16,19 @@
 
     @available(macOS 13, iOS 16, watchOS 9, tvOS 16, *)
     private enum ContinuousClockKey: EnvironmentKey {
-        static let defaultValue: any _Concurrency::Clock<Duration> = ContinuousClock()
     }
 
     @available(macOS 13, iOS 16, watchOS 9, tvOS 16, *)
     private enum SuspendingClockKey: EnvironmentKey {
+    }
+
+    @available(macOS 13, iOS 16, watchOS 9, tvOS 16, *)
+    extension ContinuousClockKey {
+        static let defaultValue: any _Concurrency::Clock<Duration> = ContinuousClock()
+    }
+
+    @available(macOS 13, iOS 16, watchOS 9, tvOS 16, *)
+    extension SuspendingClockKey {
         static let defaultValue: any _Concurrency::Clock<Duration> = SuspendingClock()
     }
 #endif

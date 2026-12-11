@@ -1,10 +1,7 @@
 import Clock_Concurrency
 
-/// A type-erased clock: rule.codes' `Clock.Any`, read as offsets from the instant the clock was erased at.
-///
-/// The documentation of Point-Free's `AnyClock` holds for it.
 public final class AnyClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
-    public struct Instant: InstantProtocol {
+    @frozen public struct Instant: InstantProtocol {
         fileprivate let offset: Duration
 
         public func advanced(by duration: Duration) -> Self {
@@ -42,8 +39,6 @@ public final class AnyClock<Duration: DurationProtocol & Hashable>: _Concurrency
     }
 }
 
-/// Any clock as a `Clock.Nonsending` of rule.codes, which `Clock.Any` wraps: Point-Free's `AnyClock` takes every
-/// clock, also one whose sleep leaves the caller's actor.
 private struct Sending<Base: _Concurrency::Clock>: Clock::Clock.Nonsending {
     let base: Base
 

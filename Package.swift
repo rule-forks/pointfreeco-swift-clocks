@@ -31,7 +31,8 @@ let package = Package(
         .testTarget(
             name: "ClocksTests",
             dependencies: [
-                .target(name: "Clocks")
+                .target(name: "Clocks"),
+                .product(name: "ConcurrencyExtras", package: "pointfreeco-swift-concurrency-extras"),
             ]
         ),
         .testTarget(

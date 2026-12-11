@@ -1,15 +1,12 @@
 import ConcurrencyExtras
 import Synchronization
 
-/// A clock that does not suspend when sleeping.
-///
-/// The documentation of Point-Free's `ImmediateClock` holds for it.
 public final class ImmediateClock<Duration>: _Concurrency::Clock
 where
     Duration: DurationProtocol,
     Duration: Hashable
 {
-    public struct Instant: InstantProtocol {
+    @frozen public struct Instant: InstantProtocol {
         fileprivate let offset: Duration
 
         public init(offset: Duration = .zero) {
@@ -57,22 +54,6 @@ extension ImmediateClock where Duration == Swift.Duration {
 }
 
 extension _Concurrency::Clock where Self == ImmediateClock<Swift.Duration> {
-    /// A clock that does not suspend when sleeping.
-    ///
-    /// Constructs and returns an ``ImmediateClock``
-    ///
-    /// > Important: Due to [a bug in Swift <6](https://github.com/apple/swift/issues/61645), this
-    /// > static value cannot be used in an existential context:
-    /// >
-    /// > ```swift
-    /// > let clock: any Clock<Duration> = .immediate  // 🛑
-    /// > ```
-    /// >
-    /// > To work around this bug, construct an immediate clock directly:
-    /// >
-    /// > ```swift
-    /// > let clock: any Clock<Duration> = ImmediateClock()  // ✅
-    /// > ```
     public static var immediate: Self {
         ImmediateClock()
     }

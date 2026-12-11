@@ -3,15 +3,9 @@ import ConcurrencyExtras
 import IssueReporting
 import Synchronization
 
-/// A clock whose time a test moves.
-///
-/// The documentation of Point-Free's `TestClock` holds for it. The sleeps wait in a `Clock.Test.Suspensions` of
-/// rule.codes' clock, which keeps their order and wakes them. That takes no sleep from outside an actor, and
-/// Point-Free's clock sleeps from anywhere, so each sleep here waits on an actor of the clock's own, in a task of
-/// its own. `now`, the yields around every step and the time limit of `run` are Point-Free's, and are kept here.
 public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
-    public struct Instant: InstantProtocol {
-        fileprivate let offset: Duration
+    @frozen public struct Instant: InstantProtocol {
+        @usableFromInline let offset: Duration
 
         public init(offset: Duration = .zero) {
             self.offset = offset
@@ -71,53 +65,21 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
         try Task.checkCancellation()
     }
 
-    /// Throws an error if there are active sleeps on the clock.
-    ///
-    /// This can be useful for proving that your feature will not perform any more time-based
-    /// asynchrony. For example, the following will throw because the clock has an active suspension
-    /// scheduled:
-    ///
-    /// ```swift
-    /// let clock = TestClock()
-    /// Task {
-    ///   try await clock.sleep(for: .seconds(1))
-    /// }
-    /// try await clock.checkSuspension()
-    /// ```
-    ///
-    /// However, the following will not throw because advancing the clock has finished the suspension:
-    ///
-    /// ```swift
-    /// let clock = TestClock()
-    /// Task {
-    ///   try await clock.sleep(for: .seconds(1))
-    /// }
-    /// await clock.advance(for: .seconds(1))
-    /// try await clock.checkSuspension()
-    /// ```
     public func checkSuspension() async throws {
         await Task.megaYield()
-        // A sleep listed here that the suspensions do not hold is on its way in or out: yield until it is either.
         while !state.withLock({ $0.pending.isEmpty }) {
             guard suspensions.isEmpty else { throw SuspensionError() }
             await Task.yield()
         }
     }
 
-    /// Advances the test clock's internal time by the duration.
-    ///
-    /// See the documentation for ``TestClock`` to see how to use this method.
     public func advance(by duration: Duration = .zero) async {
         await self.advance(to: self.now.advanced(by: duration))
     }
 
-    /// Advances the test clock's internal time to the deadline.
-    ///
-    /// See the documentation for ``TestClock`` to see how to use this method.
     public func advance(to deadline: Instant) async {
         while self.now <= deadline {
             await Task.megaYield()
-            // One step, as Point-Free's: to the earliest sleep that is due, or else to the deadline.
             let next: Instant? = state.withLock { state in
                 guard
                     let next = state.pending.values.map(\.deadline).min(),
@@ -133,8 +95,6 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
                 await Task.megaYield()
                 return
             }
-            // Each sleep here passes through a task and an actor on its way in and out, which Point-Free's does
-            // not. So the step ends only when every sleep it is due for has returned to its caller.
             await suspensions.advance(to: next)
             while state.withLock({ $0.pending.values.contains { $0.deadline <= next } }) {
                 await Task.yield()
@@ -144,45 +104,6 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
         await Task.megaYield()
     }
 
-    /// Runs the clock until it has no scheduled sleeps left.
-    ///
-    /// This method is useful for letting a clock run to its end without having to explicitly account
-    /// for each sleep. For example, suppose you have a feature that runs a timer for 10 ticks, and
-    /// each tick it increments a counter. If you don't want to worry about advancing the timer for
-    /// each tick, you can instead just `run` the clock out:
-    ///
-    /// ```swift
-    /// func testTimer() async {
-    ///   let clock = TestClock()
-    ///   let count = ActorIsolated(0)
-    ///
-    ///   Task {
-    ///     for await _ in clock.timer(interval: .seconds(1)).prefix(10) {
-    ///       await count.withValue { $0 += 1 }
-    ///     }
-    ///   }
-    ///
-    ///   await clock.run()
-    ///   let finalCount = await count.value
-    ///   XCTAssertEqual(finalCount, 10)
-    /// }
-    /// ```
-    ///
-    /// It is possible to run a clock that never finishes, hence the `timeout` parameter.
-    ///
-    /// ```swift
-    /// let clock = TestClock()
-    ///
-    /// Task {
-    ///   while true {
-    ///     try await clock.sleep(for: .seconds(1))
-    ///   }
-    /// }
-    ///
-    /// await clock.run()
-    /// ```
-    ///
-    /// - Parameter duration: The amount of time to allow for all work on the clock to finish.
     public func run(
         timeout duration: Swift.Duration = .milliseconds(500),
         fileID: StaticString = #fileID,
@@ -236,22 +157,13 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
     }
 }
 
-/// An error that indicates there are actively suspending sleeps scheduled on the clock.
-///
-/// This error is thrown automatically by ``TestClock/checkSuspension()`` if there are actively
-/// suspending sleeps scheduled on the clock.
-public struct SuspensionError: Error {}
-
 extension TestClock {
-    /// The actor every sleep of the clock waits on, since the suspensions take no sleep from outside an actor.
     private actor Sleeper {
         func wait(in suspensions: Clock::Clock.Test.Suspensions<Instant>, until deadline: Instant) async throws {
             try await suspensions.wait(until: deadline)
         }
     }
 
-    /// The time Point-Free's clock shows, and the sleeps that have not returned: the deadline of each, for the next
-    /// step of an advance, and its task, which the time limit of `run` cancels.
     private struct State {
         var now: Instant
         var minimumResolution: Duration = .zero
@@ -261,12 +173,6 @@ extension TestClock {
 }
 
 extension TestClock {
-    /// Gives work that a sleep woke a few more turns to reach its next sleep, and answers whether a sleep is
-    /// pending then.
-    ///
-    /// Work on the main actor needs the main thread for that, which a busy machine gives late, long after the
-    /// yields of `megaYield` are through. So each turn also waits until the main actor has run once, or else, where
-    /// the main thread is held, for a number of yields.
     private func settles() async -> Bool {
         for _ in 0..<3 {
             let turned = Mutex(false)
@@ -288,22 +194,6 @@ extension TestClock where Duration == Swift.Duration {
 }
 
 extension _Concurrency::Clock where Self == TestClock<Swift.Duration> {
-    /// A clock whose time can be controlled in a deterministic manner.
-    ///
-    /// Constructs and returns a ``TestClock``
-    ///
-    /// > Important: Due to [a bug in Swift <6](https://github.com/apple/swift/issues/61645), this
-    /// > static value cannot be used in an existential context:
-    /// >
-    /// > ```swift
-    /// > let clock: any Clock<Duration> = .test  // 🛑
-    /// > ```
-    /// >
-    /// > To work around this bug, construct a test clock directly:
-    /// >
-    /// > ```swift
-    /// > let clock: any Clock<Duration> = TestClock()  // ✅
-    /// > ```
     public static var test: Self {
         TestClock()
     }
