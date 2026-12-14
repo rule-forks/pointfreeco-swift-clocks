@@ -1,8 +1,12 @@
 # pointfreeco-swift-clocks
 
-The API of Point-Free's [swift-clocks](https://github.com/pointfreeco/swift-clocks) 1.1.1, over rule.codes' [clock](https://github.com/rule-codes/clock). This package and the rule.codes packages it links are under AGPL 3.0 only (`LICENSE.md`); a commercial licence is sold at https://rule.codes.
+Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
-Code that is written against Point-Free's library builds against this one by changing the package it names. The module is still `Clocks`, and Point-Free's own tests pass against it.
+A fork of `pointfreeco/swift-clocks`. Not affiliated with `pointfreeco`.
+
+The API of Point-Free's [swift-clocks](https://github.com/pointfreeco/swift-clocks) 1.1.1, over rule.codes' [clock](https://github.com/rule-codes/clock).
+
+Code that is written against Point-Free's library builds against this one when its manifest changes the lines below. The module is still `Clocks`, and Point-Free's own tests pass against it.
 
 | Point-Free's name | What gives it here |
 |---|---|
@@ -16,10 +20,22 @@ Code that is written against Point-Free's library builds against this one by cha
 | `EnvironmentValues.continuousClock`, `.suspendingClock` | Point-Free's code: rule.codes has no SwiftUI environment values |
 
 ```swift
-.package(url: "https://github.com/rule-forks/pointfreeco-swift-clocks", branch: "main")
+// Point-Free's package
+.package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.1")
+.product(name: "Clocks", package: "swift-clocks")
 
+// This fork
+.package(url: "https://github.com/rule-forks/pointfreeco-swift-clocks", branch: "main")
 .product(name: "Clocks", package: "pointfreeco-swift-clocks")
 ```
+
+SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/pointfreeco/swift-clocks`, the root package also sets a mirror, and SwiftPM fetches this fork in its place:
+
+```sh
+swift package config set-mirror --original https://github.com/pointfreeco/swift-clocks --mirror https://github.com/rule-forks/pointfreeco-swift-clocks
+```
+
+A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.2 proved these lines on 14 December 2026: with the mirror it builds, and without it SwiftPM refuses two packages with the same modules.
 
 Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for macOS, iOS, tvOS, watchOS and visionOS 27.
 
@@ -29,4 +45,4 @@ No rule.codes package depends on this one.
 
 ## License
 
-The names, documentation and the code marked above as Point-Free's are Point-Free's, under the MIT licence in `LICENSE`. The timer sequence is Apple's, under the Apache 2.0 licence its file names. This package's own code is under AGPL 3.0 only, in `LICENSE.md`.
+This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, documentation and the code marked above as Point-Free's are Point-Free's, under the MIT licence in `LICENSE-MIT`. The timer sequence, `Sources/Clocks/Internal/_AsyncTimerSequence.swift`, is Apple's, under the Apache 2.0 licence with the Runtime Library Exception in `LICENSE-APACHE`. Its header says that rule.codes changed it. Each file that comes from the upstream keeps its header.
