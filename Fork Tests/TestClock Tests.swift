@@ -9,6 +9,26 @@ import Testing
 @Suite(.timeLimit(.minutes(2)))
 struct `TestClock Tests` {
     @Test
+    func `a run whose sleeps never end is stopped by its watchdog`() async throws {
+        let clock = TestClock()
+        let task = Task {
+            while true {
+                try await clock.sleep(for: .seconds(1))
+            }
+        }
+        var registered = false
+        while !registered {
+            do {
+                try await clock.checkSuspension()
+            } catch {
+                registered = true
+            }
+        }
+        await clock.run(timeout: .seconds(60), watchdog: ImmediateClock())
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
+    @Test
     func `a test clock of a duration that is not Swift.Duration wakes its sleeps in order`() async throws {
         typealias Instant = TestClock<Ticks>.Instant
         let clock = TestClock<Ticks>()

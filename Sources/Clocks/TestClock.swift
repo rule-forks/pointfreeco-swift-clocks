@@ -111,10 +111,28 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
         line: UInt = #line,
         column: UInt = #column
     ) async {
+        await self.run(
+            timeout: duration,
+            watchdog: ContinuousClock(),
+            fileID: fileID,
+            filePath: filePath,
+            line: line,
+            column: column
+        )
+    }
+
+    package func run<Watchdog: _Concurrency::Clock<Swift.Duration>>(
+        timeout duration: Swift.Duration,
+        watchdog: Watchdog,
+        fileID: StaticString = #fileID,
+        filePath: StaticString = #filePath,
+        line: UInt = #line,
+        column: UInt = #column
+    ) async {
         do {
             try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask {
-                    try await Task.sleep(until: .now.advanced(by: duration), clock: .continuous)
+                    try await watchdog.sleep(for: duration)
                     let tasks = self.state.withLock { state in
                         defer { state.pending.removeAll() }
                         return state.pending.values.map(\.task)
@@ -176,7 +194,8 @@ extension TestClock {
     private func settles() async -> Bool {
         for _ in 0..<3 {
             let turned = Mutex(false)
-            Task { @MainActor in turned.withLock { $0 = true } }
+            let turn = Task { @MainActor in turned.withLock { $0 = true } }
+            defer { turn.cancel() }
             for _ in 0..<25 where !turned.withLock({ $0 }) {
                 await Task.megaYield()
             }
