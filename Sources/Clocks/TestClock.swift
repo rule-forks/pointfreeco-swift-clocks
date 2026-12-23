@@ -201,7 +201,7 @@ extension TestClock {
 }
 
 extension TestClock.Sleeper {
-    func wait(in suspensions: Clock::Clock.Test.Suspensions<TestClock.Instant>, until deadline: TestClock.Instant) async throws {
+    func wait(in suspensions: Clock::Clock.Test.Suspensions<TestClock.Instant>, until deadline: TestClock.Instant) async throws(CancellationError) {
         try await suspensions.wait(until: deadline)
     }
 }
