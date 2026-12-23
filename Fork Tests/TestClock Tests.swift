@@ -32,6 +32,7 @@ struct `TestClock Tests` {
     func `a test clock of a duration that is not Swift.Duration wakes its sleeps in order`() async throws {
         typealias Instant = TestClock<Ticks>.Instant
         let clock = TestClock<Ticks>()
+        // SAFETY: the woken tasks append from any thread and the order is what is tested; an atomic holds no list.
         let woken = Mutex<[Int]>([])
         let tasks = [3, 1, 2].map { count in
             Task {
@@ -54,29 +55,30 @@ struct `TestClock Tests` {
     @Test
     func `a timer runs on a test clock of a duration that is not Swift.Duration`() async {
         let clock = TestClock<Ticks>()
-        let ticks = Mutex<Int?>(nil)
+        let ticks = Atomic(0)
         let task = Task {
             var count = 0
             for await _ in clock.timer(interval: Ticks(1)).prefix(3) {
                 count += 1
             }
-            ticks.withLock { $0 = count }
+            ticks.store(count, ordering: .sequentiallyConsistent)
         }
-        while ticks.withLock({ $0 }) == nil {
+        while ticks.load(ordering: .sequentiallyConsistent) == 0 {
             await clock.run(timeout: .seconds(30))
         }
         await task.value
-        #expect(ticks.withLock { $0 } == 3)
+        let counted = ticks.load(ordering: .sequentiallyConsistent)
+        #expect(counted == 3)
     }
 
     @Test
     func `a sleep until exactly now waits for the next advance`() async throws {
         let clock = TestClock()
         await clock.advance(by: .seconds(1))
-        let finished = Mutex(false)
+        let finished = Atomic(false)
         let task = Task {
             try await clock.sleep(until: TestClock<Duration>.Instant(offset: .seconds(1)))
-            finished.withLock { $0 = true }
+            finished.store(true, ordering: .sequentiallyConsistent)
         }
 
         await #expect(throws: SuspensionError.self) {
@@ -85,7 +87,8 @@ struct `TestClock Tests` {
                 await Task.yield()
             }
         }
-        #expect(!finished.withLock { $0 })
+        let early = finished.load(ordering: .sequentiallyConsistent)
+        #expect(!early)
         let error = await #expect(throws: SuspensionError.self) {
             try await clock.checkSuspension()
         }
@@ -93,7 +96,8 @@ struct `TestClock Tests` {
 
         await clock.advance()
         try await task.value
-        #expect(finished.withLock { $0 })
+        let woke = finished.load(ordering: .sequentiallyConsistent)
+        #expect(woke)
         #expect(clock.now == TestClock<Duration>.Instant(offset: .seconds(1)))
     }
 
@@ -119,18 +123,18 @@ struct `TestClock Tests` {
         typealias Instant = TestClock<Duration>.Instant
         for _ in 0..<5 {
             let clock = TestClock()
-            let woken = Mutex(0)
+            let woken = Atomic(0)
             let tasks = (1...5).map { seconds in
                 Task {
                     try await clock.sleep(until: Instant(offset: .seconds(seconds)))
-                    woken.withLock { $0 += 1 }
+                    woken.add(1, ordering: .sequentiallyConsistent)
                 }
             }
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await clock.advance(to: Instant(offset: .seconds(5))) }
                 group.addTask { await clock.advance(to: Instant(offset: .seconds(3))) }
             }
-            while woken.withLock({ $0 }) < 5 {
+            while woken.load(ordering: .sequentiallyConsistent) < 5 {
                 await clock.advance(to: Instant(offset: .seconds(5)))
             }
             for task in tasks { try await task.value }

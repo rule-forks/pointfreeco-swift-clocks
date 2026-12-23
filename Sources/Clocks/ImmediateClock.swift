@@ -7,6 +7,7 @@ where
     Duration: Hashable
 {
 
+    // SAFETY: `Clock.now` is synchronous, so no actor; an instant of a generic duration has no atomic form.
     private let instant: Mutex<Instant>
 
     public init(now: Instant = .init()) {

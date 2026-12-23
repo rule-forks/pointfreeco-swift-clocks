@@ -7,6 +7,7 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
 
     private let suspensions: Clock::Clock.Test.Suspensions<Instant>
     private let sleeper = Sleeper()
+    // SAFETY: read synchronously by `now` and on cancellation, so no actor; several fields, so no atomic.
     private let state: Mutex<State>
 
     public init(now: Instant = .init()) {
@@ -30,10 +31,10 @@ extension TestClock {
 extension TestClock {
     private func settles() async -> Bool {
         for _ in 0..<3 {
-            let turned = Mutex(false)
-            let turn = Task { @MainActor in turned.withLock { $0 = true } }
+            let turned = Atomic(false)
+            let turn = Task { @MainActor in turned.store(true, ordering: .sequentiallyConsistent) }
             defer { turn.cancel() }
-            for _ in 0..<25 where !turned.withLock({ $0 }) {
+            for _ in 0..<25 where !turned.load(ordering: .sequentiallyConsistent) {
                 await Task.megaYield()
             }
             await Task.megaYield()
