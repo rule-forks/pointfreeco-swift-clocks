@@ -194,7 +194,8 @@ extension TestClock {
     private func settles() async -> Bool {
         for _ in 0..<3 {
             let turned = Mutex(false)
-            Task { @MainActor in turned.withLock { $0 = true } }
+            let turn = Task { @MainActor in turned.withLock { $0 = true } }
+            defer { turn.cancel() }
             for _ in 0..<25 where !turned.withLock({ $0 }) {
                 await Task.megaYield()
             }
