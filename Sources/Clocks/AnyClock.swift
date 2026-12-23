@@ -12,7 +12,7 @@ public final class AnyClock<Duration: DurationProtocol & Hashable>: _Concurrency
     }
 }
 
-private struct Sending<Base: _Concurrency::Clock>: Clock::Clock.Nonsending {
+private struct Sending<Base: _Concurrency::Clock>: Clock::Clock.`Protocol` {
     let base: Base
 }
 

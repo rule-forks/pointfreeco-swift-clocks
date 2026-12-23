@@ -14,7 +14,7 @@ Code that is written against Point-Free's library builds against this one when i
 | `TestClock.run(timeout:)` | the wrapper: it advances sleep by sleep, and at the time limit it cancels the sleeps and reports Point-Free's issue. rule.codes' `Clock.Test.run()` has no time limit |
 | `SuspensionError` | Point-Free's type: its name is what a failing test prints. rule.codes' `Clock.Test.Suspension.Error` prints as `Error` |
 | `ImmediateClock<Duration>`, `.immediate` | Point-Free's code: it is generic over the duration and moves to every deadline, also an earlier one. rule.codes' `Clock.Immediate` counts in `Swift.Duration` and never moves backwards, by its own law |
-| `AnyClock<Duration>` | a wrapper that holds a `Clock.Any`. It reads the instant as an offset from the moment of erasure, and it takes a clock that is not a `Clock.Nonsending` through an adapter |
+| `AnyClock<Duration>` | a wrapper that holds a `Clock.Any`. It reads the instant as an offset from the moment of erasure, and it takes a clock that is not a ``Clock.`Protocol` `` through an adapter |
 | `UnimplementedClock<Duration>`, `.unimplemented()` | Point-Free's code, over `AnyClock` and `ImmediateClock`: it reports an issue and goes on. rule.codes' `Clock.Unimplemented` stops the program instead, by its own law |
 | `Clock.timer(interval:tolerance:)` | Point-Free's code, which is Apple's `AsyncTimerSequence` of swift-async-algorithms: rule.codes has no repeating timer sequence |
 | `EnvironmentValues.continuousClock`, `.suspendingClock` | Point-Free's code: rule.codes has no SwiftUI environment values |
