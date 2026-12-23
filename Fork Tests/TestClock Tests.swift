@@ -1,4 +1,5 @@
 import Clocks
+import IssueReporting
 import Synchronization
 import Testing
 
@@ -24,7 +25,11 @@ struct `TestClock Tests` {
                 registered = true
             }
         }
-        await clock.run(timeout: .seconds(60), watchdog: ImmediateClock())
+        await expectReportsIssue {
+            await clock.run(timeout: .seconds(60), watchdog: ImmediateClock())
+        } matching: {
+            $0.description.contains("Expected all sleeps to finish")
+        }
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 

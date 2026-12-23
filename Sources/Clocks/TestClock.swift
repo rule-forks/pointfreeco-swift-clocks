@@ -34,7 +34,8 @@ extension TestClock {
             let turned = Atomic(false)
             let turn = Task { @MainActor in turned.store(true, ordering: .sequentiallyConsistent) }
             defer { turn.cancel() }
-            for _ in 0..<25 where !turned.load(ordering: .sequentiallyConsistent) {
+            let limit = ContinuousClock.now.advanced(by: .milliseconds(100))
+            while !turned.load(ordering: .sequentiallyConsistent), ContinuousClock.now < limit, !Task.isCancelled {
                 await Task.megaYield()
             }
             await Task.megaYield()

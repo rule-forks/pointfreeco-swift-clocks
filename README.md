@@ -4,9 +4,9 @@ Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.
 
 A fork of `pointfreeco/swift-clocks`. Not affiliated with `pointfreeco`.
 
-The API of Point-Free's [swift-clocks](https://github.com/pointfreeco/swift-clocks) 1.1.1, over rule.codes' [clock](https://github.com/rule-codes/clock).
+The API of Point-Free's [swift-clocks](https://github.com/pointfreeco/swift-clocks) 1.1.2, over rule.codes' [clock](https://github.com/rule-codes/clock).
 
-Code that is written against Point-Free's library builds against this one when its manifest changes the lines below. The module is still `Clocks`, and Point-Free's own tests pass against it.
+Code that is written against Point-Free's library builds against this one when its manifest changes the lines below. The module is still `Clocks`.
 
 | Point-Free's name | What gives it here |
 |---|---|
@@ -21,7 +21,7 @@ Code that is written against Point-Free's library builds against this one when i
 
 ```swift
 // Point-Free's package
-.package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.1")
+.package(url: "https://github.com/pointfreeco/swift-clocks", from: "1.1.2")
 .product(name: "Clocks", package: "swift-clocks")
 
 // This fork
@@ -37,7 +37,9 @@ swift package config set-mirror --original https://github.com/pointfreeco/swift-
 
 A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.2 proved these lines on 14 December 2026: with the mirror it builds, and without it SwiftPM refuses two packages with the same modules.
 
-Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for macOS, iOS, tvOS, watchOS and visionOS 27.
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
+
+One of Point-Free's tests, `testRunWithTimeout`, can fail on a busy machine, here and against Point-Free's own 1.1.2: `run` must guess when woken work will sleep again. Point-Free's next version ends the guess, and this fork follows when it is tagged ([issue 1](https://github.com/rule-forks/pointfreeco-swift-clocks/issues/1)).
 
 The fork's own tests, in `Fork Tests`, cover what Point-Free's tests do not reach: a clock of a duration that is not `Swift.Duration`, a sleep until exactly `now`, and two advances at the same time.
 

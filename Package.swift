@@ -14,6 +14,12 @@ let package = Package(
     products: [
         .library(name: "Clocks", targets: ["Clocks"])
     ],
+    traits: [
+        .trait(
+            name: "IssueReporting",
+            description: "A placeholder for Clocks 2.0. This trait has no effect and is not meant to be used until then."
+        )
+    ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-concurrency-extras", branch: "main"),
@@ -38,7 +44,8 @@ let package = Package(
         .testTarget(
             name: "Clocks Fork Tests",
             dependencies: [
-                .target(name: "Clocks")
+                .target(name: "Clocks"),
+                .product(name: "IssueReporting", package: "pointfreeco-swift-issue-reporting"),
             ],
             path: "Fork Tests"
         ),
