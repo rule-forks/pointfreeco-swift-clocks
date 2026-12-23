@@ -1,6 +1,5 @@
 #if (canImport(RegexBuilder) || !os(macOS) && !targetEnvironment(macCatalyst))
     import ConcurrencyExtras
-    import Foundation
     import IssueReporting
 
     @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
