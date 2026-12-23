@@ -70,33 +70,31 @@ extension TestClock {
 
     public func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
         try Task.checkCancellation()
-        let sleep = state.withLock { [suspensions, sleeper] state -> (id: UInt64, task: Task<Void, any Swift.Error>)? in
-            guard deadline >= state.now else { return nil }
-            let id = state.next
-            state.next &+= 1
-            let task = Task {
-                try await sleeper.wait(in: suspensions, until: deadline)
-            }
-            state.pending[id] = (deadline: deadline, task: task)
-            return (id, task)
+        let id = state.withLock { state in
+            defer { state.next &+= 1 }
+            return state.next
         }
-        guard let sleep else { return }
-        defer { state.withLock { $0.pending[sleep.id] = nil } }
         try await withTaskCancellationHandler {
-            try await sleep.task.value
+            let task = state.withLock { [suspensions, sleeper] state -> Task<Void, any Swift.Error>? in
+                guard !Task.isCancelled, deadline >= state.now else { return nil }
+                let task = Task {
+                    try await sleeper.wait(in: suspensions, until: deadline) { _ in
+                        self.state.withLock { $0.pending[id] == nil }
+                    }
+                }
+                state.pending[id] = (deadline: deadline, task: task)
+                return task
+            }
+            try await task?.value
         } onCancel: {
-            sleep.task.cancel()
-            state.withLock { $0.pending[sleep.id] = nil }
+            state.withLock { $0.pending.removeValue(forKey: id) }?.task.cancel()
         }
         try Task.checkCancellation()
     }
 
     public func checkSuspension() async throws {
         await Task.megaYield()
-        while !state.withLock({ $0.pending.isEmpty }) {
-            guard suspensions.isEmpty else { throw SuspensionError() }
-            await Task.yield()
-        }
+        guard state.withLock({ $0.pending.isEmpty }) else { throw SuspensionError() }
     }
 
     public func advance(by duration: Duration = .zero) async {
@@ -106,7 +104,7 @@ extension TestClock {
     public func advance(to deadline: Instant) async {
         while self.now <= deadline {
             await Task.megaYield()
-            let next: Instant? = state.withLock { state in
+            let due: (next: Instant, tasks: [Task<Void, any Swift.Error>])? = state.withLock { state in
                 guard
                     let next = state.pending.values.map(\.deadline).min(),
                     deadline >= next
@@ -115,16 +113,19 @@ extension TestClock {
                     return nil
                 }
                 state.now = next
-                return next
+                let reached = state.pending.filter { $0.value.deadline <= next }
+                for id in reached.keys {
+                    state.pending[id] = nil
+                }
+                return (next, reached.values.map(\.task))
             }
-            guard let next else {
+            guard let due else {
                 await Task.megaYield()
                 return
             }
-            await suspensions.advance(to: next)
-            while state.withLock({ $0.pending.values.contains { $0.deadline <= next } }) {
-                await Task.yield()
-                await suspensions.advance(to: next)
+            await suspensions.advance(to: due.next)
+            for task in due.tasks {
+                _ = await task.result
             }
         }
         await Task.megaYield()
@@ -202,7 +203,11 @@ extension TestClock {
 }
 
 extension TestClock.Sleeper {
-    func wait(in suspensions: Clock::Clock.Test.Suspensions<TestClock.Instant>, until deadline: TestClock.Instant) async throws(CancellationError) {
-        try await suspensions.wait(until: deadline)
+    func wait(
+        in suspensions: Clock::Clock.Test.Suspensions<TestClock.Instant>,
+        until deadline: TestClock.Instant,
+        unless due: (_ now: TestClock.Instant) -> Bool
+    ) async throws(CancellationError) {
+        try await suspensions.wait(until: deadline, unless: due)
     }
 }
