@@ -4,21 +4,6 @@
 
     @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
     public struct UnimplementedClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
-        public struct Instant: InstantProtocol {
-            fileprivate let instant: AnyClock<Duration>.Instant
-
-            public func advanced(by duration: Duration) -> Self {
-                Self(instant: self.instant.advanced(by: duration))
-            }
-
-            public func duration(to other: Self) -> Duration {
-                self.instant.duration(to: other.instant)
-            }
-
-            public static func < (lhs: Self, rhs: Self) -> Bool {
-                lhs.instant < rhs.instant
-            }
-        }
 
         private let base: AnyClock<Duration>
         private let name: String
@@ -60,6 +45,29 @@
                 column: column
             )
         }
+    }
+
+    @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+    extension UnimplementedClock where Duration == Swift.Duration {
+        public init(name: String = "Clock") {
+            self.init(name: name, now: .init())
+        }
+    }
+
+    @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+    extension _Concurrency::Clock where Self == UnimplementedClock<Swift.Duration> {
+        public static func unimplemented(
+            fileID: StaticString = #fileID,
+            filePath: StaticString = #filePath,
+            line: UInt = #line,
+            column: UInt = #column
+        ) -> Self {
+            UnimplementedClock(fileID: fileID, filePath: filePath, line: line, column: column)
+        }
+    }
+
+    @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
+    extension UnimplementedClock {
 
         public var now: Instant {
             reportIssue(
@@ -92,25 +100,6 @@
                 column: column
             )
             try await self.base.sleep(until: deadline.instant, tolerance: tolerance)
-        }
-    }
-
-    @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
-    extension UnimplementedClock where Duration == Swift.Duration {
-        public init(name: String = "Clock") {
-            self.init(name: name, now: .init())
-        }
-    }
-
-    @available(iOS 16, macOS 13, tvOS 16, watchOS 9, *)
-    extension _Concurrency::Clock where Self == UnimplementedClock<Swift.Duration> {
-        public static func unimplemented(
-            fileID: StaticString = #fileID,
-            filePath: StaticString = #filePath,
-            line: UInt = #line,
-            column: UInt = #column
-        ) -> Self {
-            UnimplementedClock(fileID: fileID, filePath: filePath, line: line, column: column)
         }
     }
 #endif

@@ -4,29 +4,58 @@ import IssueReporting
 import Synchronization
 
 public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
-    public struct Instant: InstantProtocol {
-        fileprivate let offset: Duration
-
-        public init(offset: Duration = .zero) {
-            self.offset = offset
-        }
-
-        public func advanced(by duration: Duration) -> Self {
-            .init(offset: self.offset + duration)
-        }
-
-        public func duration(to other: Self) -> Duration {
-            other.offset - self.offset
-        }
-
-        public static func < (lhs: Self, rhs: Self) -> Bool {
-            lhs.offset < rhs.offset
-        }
-    }
 
     private let suspensions: Clock::Clock.Test.Suspensions<Instant>
     private let sleeper = Sleeper()
     private let state: Mutex<State>
+
+    public init(now: Instant = .init()) {
+        self.suspensions = Clock::Clock.Test.Suspensions(now: now)
+        self.state = Mutex(State(now: now))
+    }
+}
+
+extension TestClock {
+    fileprivate actor Sleeper {
+    }
+
+    private struct State {
+        var now: Instant
+        var minimumResolution: Duration = .zero
+        var next: UInt64 = 0
+        var pending: [UInt64: (deadline: Instant, task: Task<Void, any Swift.Error>)] = [:]
+    }
+}
+
+extension TestClock {
+    private func settles() async -> Bool {
+        for _ in 0..<3 {
+            let turned = Mutex(false)
+            let turn = Task { @MainActor in turned.withLock { $0 = true } }
+            defer { turn.cancel() }
+            for _ in 0..<25 where !turned.withLock({ $0 }) {
+                await Task.megaYield()
+            }
+            await Task.megaYield()
+            if state.withLock({ !$0.pending.isEmpty }) { return true }
+        }
+        return false
+    }
+}
+
+extension TestClock where Duration == Swift.Duration {
+    public convenience init() {
+        self.init(now: .init())
+    }
+}
+
+extension _Concurrency::Clock where Self == TestClock<Swift.Duration> {
+    public static var test: Self {
+        TestClock()
+    }
+}
+
+extension TestClock {
 
     public var minimumResolution: Duration {
         get { state.withLock { $0.minimumResolution } }
@@ -35,11 +64,6 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
 
     public var now: Instant {
         state.withLock { $0.now }
-    }
-
-    public init(now: Instant = .init()) {
-        self.suspensions = Clock::Clock.Test.Suspensions(now: now)
-        self.state = Mutex(State(now: now))
     }
 
     public func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
@@ -175,45 +199,8 @@ public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrenc
     }
 }
 
-extension TestClock {
-    private actor Sleeper {
-        func wait(in suspensions: Clock::Clock.Test.Suspensions<Instant>, until deadline: Instant) async throws {
-            try await suspensions.wait(until: deadline)
-        }
-    }
-
-    private struct State {
-        var now: Instant
-        var minimumResolution: Duration = .zero
-        var next: UInt64 = 0
-        var pending: [UInt64: (deadline: Instant, task: Task<Void, any Swift.Error>)] = [:]
-    }
-}
-
-extension TestClock {
-    private func settles() async -> Bool {
-        for _ in 0..<3 {
-            let turned = Mutex(false)
-            let turn = Task { @MainActor in turned.withLock { $0 = true } }
-            defer { turn.cancel() }
-            for _ in 0..<25 where !turned.withLock({ $0 }) {
-                await Task.megaYield()
-            }
-            await Task.megaYield()
-            if state.withLock({ !$0.pending.isEmpty }) { return true }
-        }
-        return false
-    }
-}
-
-extension TestClock where Duration == Swift.Duration {
-    public convenience init() {
-        self.init(now: .init())
-    }
-}
-
-extension _Concurrency::Clock where Self == TestClock<Swift.Duration> {
-    public static var test: Self {
-        TestClock()
+extension TestClock.Sleeper {
+    func wait(in suspensions: Clock::Clock.Test.Suspensions<TestClock.Instant>, until deadline: TestClock.Instant) async throws {
+        try await suspensions.wait(until: deadline)
     }
 }

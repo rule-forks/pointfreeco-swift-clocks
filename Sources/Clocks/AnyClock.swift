@@ -1,21 +1,6 @@
 import Clock_Concurrency
 
 public final class AnyClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
-    public struct Instant: InstantProtocol {
-        fileprivate let offset: Duration
-
-        public func advanced(by duration: Duration) -> Self {
-            .init(offset: self.offset + duration)
-        }
-
-        public func duration(to other: Self) -> Duration {
-            other.offset - self.offset
-        }
-
-        public static func < (lhs: Self, rhs: Self) -> Bool {
-            lhs.offset < rhs.offset
-        }
-    }
 
     private let base: Clock::Clock.`Any`<Duration>
     private let start: Clock::Clock.`Any`<Duration>.Instant
@@ -25,6 +10,13 @@ public final class AnyClock<Duration: DurationProtocol & Hashable>: _Concurrency
         self.base = base
         self.start = base.now
     }
+}
+
+private struct Sending<Base: _Concurrency::Clock>: Clock::Clock.Nonsending {
+    let base: Base
+}
+
+extension AnyClock {
 
     public var minimumResolution: Duration {
         base.minimumResolution
@@ -39,8 +31,7 @@ public final class AnyClock<Duration: DurationProtocol & Hashable>: _Concurrency
     }
 }
 
-private struct Sending<Base: _Concurrency::Clock>: Clock::Clock.Nonsending {
-    let base: Base
+extension Sending {
 
     var now: Base.Instant { base.now }
 
