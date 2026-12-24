@@ -35,10 +35,11 @@ On Apple platforms the manifest also declares at least version 27 for each platf
 platforms: [.macOS("27.0"), .iOS("27.0")]
 ```
 
-SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/pointfreeco/swift-clocks`, the root package also sets a mirror, and SwiftPM fetches this fork in its place:
+SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/pointfreeco/swift-clocks`, the root package also sets a mirror, and SwiftPM fetches this fork in its place. SwiftPM matches the address as the other dependency writes it, with or without `.git` at the end, so set the line that fits, or both:
 
 ```sh
 swift package config set-mirror --original https://github.com/pointfreeco/swift-clocks --mirror https://github.com/rule-forks/pointfreeco-swift-clocks
+swift package config set-mirror --original https://github.com/pointfreeco/swift-clocks.git --mirror https://github.com/rule-forks/pointfreeco-swift-clocks
 ```
 
 A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A `Package.resolved` that already pins Point-Free's package is deleted first: SwiftPM cannot check out that revision from this fork. A scratch package on Linux with Swift 6.4.4 proved these lines on 23 December 2026: with the mirror it builds and runs, and without it SwiftPM refuses two packages with the same modules.
