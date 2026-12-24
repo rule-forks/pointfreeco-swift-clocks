@@ -41,6 +41,14 @@ Name the branch `main`: there are no version tags until rule.codes' packages hav
 
 One of Point-Free's tests, `testRunWithTimeout`, can fail on a busy machine, here and against Point-Free's own 1.1.2: `run` must guess when woken work will sleep again. Point-Free's next version ends the guess, and this fork follows when it is tagged ([issue 1](https://github.com/rule-forks/pointfreeco-swift-clocks/issues/1)).
 
+On a heavily loaded Linux machine, others of Point-Free's tests can hang or fail too, here and against 1.1.2, because they advance or check the clock before their unstructured task has started to sleep: `testAdvance`, `testAdvanceWithReentrantUnitsOfWork`, `testCheckScheduledWork`, `testRunMultipleUnitsOfWork`, `testCancellationRemovesScheduledItem` and `testRunWithReentrantUnitsOfWork`. Measured on 24 December 2026, Swift 6.4.4, 4 cores, the two built test runners side by side:
+
+| Copies at once | This fork: runs that hung or failed | Point-Free's 1.1.2 |
+|---|---|---|
+| 1 | 0 of 100 | 0 of 100 |
+| 8 | 0 of 800 | 3 of 800 |
+| 16 | 17 of 1600 | 24 of 1600 |
+
 The fork's own tests, in `Fork Tests`, cover what Point-Free's tests do not reach: a clock of a duration that is not `Swift.Duration`, a sleep until exactly `now`, and two advances at the same time.
 
 No rule.codes package depends on this one.
