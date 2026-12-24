@@ -29,6 +29,12 @@ Code that is written against Point-Free's library builds against this one when i
 .product(name: "Clocks", package: "pointfreeco-swift-clocks")
 ```
 
+On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
+
+```swift
+platforms: [.macOS("27.0"), .iOS("27.0")]
+```
+
 SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/pointfreeco/swift-clocks`, the root package also sets a mirror, and SwiftPM fetches this fork in its place:
 
 ```sh
