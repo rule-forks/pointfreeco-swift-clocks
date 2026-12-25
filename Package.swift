@@ -45,6 +45,7 @@ let package = Package(
             name: "Clocks Fork Tests",
             dependencies: [
                 .target(name: "Clocks"),
+                .product(name: "ConcurrencyExtras", package: "pointfreeco-swift-concurrency-extras"),
                 .product(name: "IssueReporting", package: "pointfreeco-swift-issue-reporting"),
             ],
             path: "Fork Tests"

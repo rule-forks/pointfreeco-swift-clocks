@@ -5,13 +5,13 @@ import Synchronization
 
 public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
 
-    private let suspensions: Clock::Clock.Test.Suspensions<Instant>
+    private let suspensions: Clock::Clock.Test.Suspensions<Turn>
     private let sleeper = Sleeper()
     // SAFETY: read synchronously by `now` and on cancellation, so no actor; several fields, so no atomic.
     private let state: Mutex<State>
 
     public init(now: Instant = .init()) {
-        self.suspensions = Clock::Clock.Test.Suspensions(now: now)
+        self.suspensions = Clock::Clock.Test.Suspensions(now: Turn(deadline: now, order: 0))
         self.state = Mutex(State(now: now))
     }
 }
@@ -20,11 +20,22 @@ extension TestClock {
     fileprivate actor Sleeper {
     }
 
+    fileprivate struct Turn: Comparable {
+        var deadline: Instant
+        var order: UInt64
+    }
+
     private struct State {
         var now: Instant
         var minimumResolution: Duration = .zero
         var next: UInt64 = 0
         var pending: [UInt64: (deadline: Instant, task: Task<Void, any Swift.Error>)] = [:]
+    }
+}
+
+extension TestClock.Turn {
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        (lhs.deadline, lhs.order) < (rhs.deadline, rhs.order)
     }
 }
 
@@ -78,7 +89,7 @@ extension TestClock {
             let task = state.withLock { [suspensions, sleeper] state -> Task<Void, any Swift.Error>? in
                 guard !Task.isCancelled, deadline >= state.now else { return nil }
                 let task = Task {
-                    try await sleeper.wait(in: suspensions, until: deadline) { _ in
+                    try await sleeper.wait(in: suspensions, until: Turn(deadline: deadline, order: id)) { _ in
                         self.state.withLock { $0.pending[id] == nil }
                     }
                 }
@@ -104,29 +115,25 @@ extension TestClock {
     public func advance(to deadline: Instant) async {
         while self.now <= deadline {
             await Task.megaYield()
-            let due: (next: Instant, tasks: [Task<Void, any Swift.Error>])? = state.withLock { state in
+            let due: (turn: Turn, task: Task<Void, any Swift.Error>)? = state.withLock { state in
                 guard
-                    let next = state.pending.values.map(\.deadline).min(),
-                    deadline >= next
+                    let first = state.pending
+                        .min(by: { ($0.value.deadline, $0.key) < ($1.value.deadline, $1.key) }),
+                    deadline >= first.value.deadline
                 else {
                     state.now = deadline
                     return nil
                 }
-                state.now = next
-                let reached = state.pending.filter { $0.value.deadline <= next }
-                for id in reached.keys {
-                    state.pending[id] = nil
-                }
-                return (next, reached.values.map(\.task))
+                state.now = first.value.deadline
+                state.pending[first.key] = nil
+                return (Turn(deadline: first.value.deadline, order: first.key), first.value.task)
             }
             guard let due else {
                 await Task.megaYield()
                 return
             }
-            await suspensions.advance(to: due.next)
-            for task in due.tasks {
-                _ = await task.result
-            }
+            await suspensions.advance(to: due.turn)
+            _ = await due.task.result
         }
         await Task.megaYield()
     }
@@ -203,11 +210,11 @@ extension TestClock {
 }
 
 extension TestClock.Sleeper {
-    func wait(
-        in suspensions: Clock::Clock.Test.Suspensions<TestClock.Instant>,
-        until deadline: TestClock.Instant,
-        unless due: (_ now: TestClock.Instant) -> Bool
+    fileprivate func wait(
+        in suspensions: Clock::Clock.Test.Suspensions<TestClock.Turn>,
+        until turn: TestClock.Turn,
+        unless due: (_ now: TestClock.Turn) -> Bool
     ) async throws(CancellationError) {
-        try await suspensions.wait(until: deadline, unless: due)
+        try await suspensions.wait(until: turn, unless: due)
     }
 }

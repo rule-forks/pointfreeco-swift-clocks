@@ -1,4 +1,5 @@
 import Clocks
+import ConcurrencyExtras
 import IssueReporting
 import Synchronization
 import Testing
@@ -121,6 +122,30 @@ struct `TestClock Tests` {
         await clock.advance(to: TestClock<Duration>.Instant(offset: .seconds(1)))
         await clock.advance(by: .seconds(-1))
         #expect(clock.now == TestClock<Duration>.Instant(offset: .seconds(2)))
+    }
+
+    @Test
+    func `a sleep that ends lets its task go on before the next one of the same instant wakes`() async throws {
+        try await withMainSerialExecutor {
+            let clock = TestClock()
+            // SAFETY: the woken tasks append and the order is what is tested; an atomic holds no list.
+            let woken = Mutex<[String]>([])
+            let first = Task {
+                try await clock.sleep(for: .seconds(1))
+                woken.withLock { $0.append("first") }
+                for _ in 0..<3 { await Task.yield() }
+                woken.withLock { $0.append("first, a few turns later") }
+            }
+            let second = Task {
+                try await clock.sleep(for: .seconds(1))
+                woken.withLock { $0.append("second") }
+            }
+            await clock.advance(by: .seconds(1))
+            try await first.value
+            try await second.value
+
+            #expect(woken.withLock { $0 } == ["first", "first, a few turns later", "second"])
+        }
     }
 
     @Test

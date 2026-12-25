@@ -60,6 +60,12 @@ The fork's own tests, in `Fork Tests`, cover what Point-Free's tests do not reac
 
 No rule.codes package depends on this one.
 
+## What differs from swift-clocks 1.1.2
+
+`rule codes fork input` gives both packages the same plans of sleeping tasks and calls on each clock, made from a seed by `Tests/Same Input`, and finds this difference and no other:
+
+- input `a sleep cancelled during a run`: `TestClock.run` here advances to the earliest sleep, one after the other. Point-Free's advances to the first sleep of its list, which is not always the earliest; where that sleep is then cancelled during the run, its time still ends at that sleep's instant, and here at the last sleep that woke.
+
 ## License
 
 This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, documentation and the code marked above as Point-Free's are Point-Free's, under the MIT licence in `LICENSE-MIT`. The timer sequence, `Sources/Clocks/Internal/_AsyncTimerSequence.swift`, is Apple's, under the Apache 2.0 licence with the Runtime Library Exception in `LICENSE-APACHE`. Its header says that rule.codes changed it. Each file that comes from the upstream keeps its header.
