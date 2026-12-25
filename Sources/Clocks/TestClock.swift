@@ -5,19 +5,25 @@ import Synchronization
 
 public final class TestClock<Duration: DurationProtocol & Hashable>: _Concurrency::Clock {
 
-    private let suspensions: Clock::Clock.Test.Suspensions<Turn>
-    private let sleeper = Sleeper()
     // SAFETY: read synchronously by `now` and on cancellation, so no actor; several fields, so no atomic.
     private let state: Mutex<State>
 
     public init(now: Instant = .init()) {
-        self.suspensions = Clock::Clock.Test.Suspensions(now: Turn(deadline: now, order: 0))
         self.state = Mutex(State(now: now))
     }
 }
 
 extension TestClock {
     fileprivate actor Sleeper {
+    }
+
+    fileprivate struct Waiting {
+        let suspensions: Clock::Clock.Test.Suspensions<Turn>
+        let sleeper = Sleeper()
+
+        init(now: Turn) {
+            self.suspensions = Clock::Clock.Test.Suspensions(now: now)
+        }
     }
 
     fileprivate struct Turn: Comparable {
@@ -29,6 +35,7 @@ extension TestClock {
         var now: Instant
         var minimumResolution: Duration = .zero
         var next: UInt64 = 0
+        var waiting: Waiting?
         var pending: [UInt64: (deadline: Instant, task: Task<Void, any Swift.Error>)] = [:]
     }
 }
@@ -86,10 +93,12 @@ extension TestClock {
             return state.next
         }
         try await withTaskCancellationHandler {
-            let task = state.withLock { [suspensions, sleeper] state -> Task<Void, any Swift.Error>? in
+            let task = state.withLock { state -> Task<Void, any Swift.Error>? in
                 guard !Task.isCancelled, deadline >= state.now else { return nil }
+                let waiting = state.waiting ?? Waiting(now: Turn(deadline: state.now, order: 0))
+                state.waiting = waiting
                 let task = Task {
-                    try await sleeper.wait(in: suspensions, until: Turn(deadline: deadline, order: id)) { _ in
+                    try await waiting.sleeper.wait(in: waiting.suspensions, until: Turn(deadline: deadline, order: id)) { _ in
                         self.state.withLock { $0.pending[id] == nil }
                     }
                 }
@@ -115,8 +124,9 @@ extension TestClock {
     public func advance(to deadline: Instant) async {
         while self.now <= deadline {
             await Task.megaYield()
-            let due: (turn: Turn, task: Task<Void, any Swift.Error>)? = state.withLock { state in
+            let due: (turn: Turn, task: Task<Void, any Swift.Error>, waiting: Waiting)? = state.withLock { state in
                 guard
+                    let waiting = state.waiting,
                     let first = state.pending
                         .min(by: { ($0.value.deadline, $0.key) < ($1.value.deadline, $1.key) }),
                     deadline >= first.value.deadline
@@ -126,13 +136,13 @@ extension TestClock {
                 }
                 state.now = first.value.deadline
                 state.pending[first.key] = nil
-                return (Turn(deadline: first.value.deadline, order: first.key), first.value.task)
+                return (Turn(deadline: first.value.deadline, order: first.key), first.value.task, waiting)
             }
             guard let due else {
                 await Task.megaYield()
                 return
             }
-            await suspensions.advance(to: due.turn)
+            await due.waiting.suspensions.advance(to: due.turn)
             _ = await due.task.result
         }
         await Task.megaYield()
