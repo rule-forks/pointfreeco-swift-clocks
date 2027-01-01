@@ -22,6 +22,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
+        .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-concurrency-extras", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-issue-reporting", branch: "main"),
     ],
@@ -47,6 +48,7 @@ let package = Package(
                 .target(name: "Clocks"),
                 .product(name: "ConcurrencyExtras", package: "pointfreeco-swift-concurrency-extras"),
                 .product(name: "IssueReporting", package: "pointfreeco-swift-issue-reporting"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ],
             path: "Fork Tests"
         ),

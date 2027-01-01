@@ -1,7 +1,8 @@
 import Clocks
+import Standard_Library_Extensions_Test_Support
 import Testing
 
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.hang)
 struct `ImmediateClock Tests` {
     @Test
     func `an immediate clock of a duration that is not Swift.Duration moves to each deadline`() async throws {

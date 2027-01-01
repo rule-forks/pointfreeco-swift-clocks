@@ -1,6 +1,7 @@
 import Clocks
 import ConcurrencyExtras
 import IssueReporting
+import Standard_Library_Extensions_Test_Support
 import Synchronization
 import Testing
 
@@ -8,7 +9,7 @@ import Testing
 ///
 /// A task may start late, so no test counts on a sleep having begun: each advances until what it waits for is there,
 /// and the time limit ends a test whose sleep never wakes.
-@Suite(.timeLimit(.minutes(2)))
+@Suite(.hang)
 struct `TestClock Tests` {
     @Test
     func `a run whose sleeps never end is stopped by its watchdog`() async throws {
